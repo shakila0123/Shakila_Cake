@@ -48,30 +48,64 @@ Terdapat dua peran utama dalam aplikasi ini:
 | **Autentikasi** | Firebase Authentication |
 | **Infrastruktur** | Firebase Hosting / GitHub Pages |
 
-## Struktur Proyek
+## Arsitektur & Struktur Folder Proyek
 
+```text
 Shakila_Cake/
-  public/
-    index.html          (Halaman katalog pelanggan)
-    admin.html          (Halaman dashboard admin)
-    login.html          (Halaman login admin)
-    CSS/
-      style.css         (Styling aplikasi)
-    JS/
-      app.js            (Logika katalog & checkout)
-      admin.js          (Logika admin & CRUD produk)
-      login.js          (Logika login admin)
-      firebase_config.js (Konfigurasi Firebase SDK)
-  docs/
-    Panduan_Teknis_Firebase.md
-    Kebutuhan_Sistem.md
-    Perencanaan_ShakilaCake.md
-  tests/
-    ...                (Unit test untuk validator & engine)
-  src/
-    shakilamvp.js      (Export module utama)
-  HowToRun.md
-  README.md
+├── docs/
+│   ├── Proof_images/
+│   │   ├── app-preview/
+│   │   └── build-status.jpeg
+│   ├── screenshots/
+│   │   ├── actions-failed.jpeg
+│   │   ├── actions-hijau.jpeg
+│   │   ├── branches.jpeg
+│   │   └── web-live.jpeg
+│   ├── Kebutuhan_Sistem.md
+│   ├── Panduan_Teknis_Firebase.md
+│   └── Perencanaan_ShakilaCake.md
+├── md/
+│   ├── BUKTI_P11.md
+│   ├── checklist_mvp.md
+│   ├── demo_link.md
+│   ├── DEPLOYMENT.md
+│   ├── HowToRun.md
+│   └── security_and_error_log.md
+├── public/
+│   ├── CSS/style.css
+│   ├── images/logo.png
+│   ├── JS/
+│   │   ├── admin.js
+│   │   ├── app.js
+│   │   ├── firebase_config.js
+│   │   ├── fitur_wa.js
+│   │   ├── login.js
+│   │   └── shakilamvp.js
+│   ├── 404.html
+│   ├── admin.html
+│   ├── index.html
+│   └── login.html
+├── src/
+│   └── shakilamvp.js
+├── tests/
+│   ├── admin_Product_Validator.test.js
+│   ├── catalog_filter.test.js
+│   ├── customer_Order_Validator.test.js
+│   ├── order_Schedule_Validator.test.js
+│   ├── pricing_calculator.test.js
+│   └── whatsapp_engine.test.js
+├── .firebaserc
+├── firebase.json
+├── firestore.indexes.json
+├── firestore.rules
+├── package-lock.json
+├── package.json
+└── storage.rules
+```
+
+Struktur ini memisahkan aset dan halaman yang disajikan ke browser di `public/` dari modul logika inti di `src/`. Pemisahan berdasarkan prinsip *Separation of Concerns* membuat tiap bagian lebih mudah dipelihara dan memungkinkan hosting statis mengarahkan direktori publik tanpa menyertakan kode pengujian atau dokumen internal.
+
+Unit test ditempatkan terpisah di `tests/` agar Jest dapat menjalankannya secara otomatis tanpa mencampur test dengan aset aplikasi. Dokumen perancangan dan bukti visual dikelompokkan di `docs/`, sementara panduan dan catatan operasional berada di `md/`; pengelompokan ini menjaga direktori root tetap rapi. Konfigurasi infrastruktur Firebase (`.firebaserc`, `firebase.json`, `firestore.indexes.json`, `firestore.rules`, dan `storage.rules`) serta konfigurasi Node.js (`package.json` dan `package-lock.json`) berada di root agar sesuai dengan standar penggunaan Firebase CLI dan npm.
 
 ## Instalasi Fresh Clone & Run
 
@@ -102,8 +136,8 @@ Status: Fresh Clone siap dijalankan tanpa build, seluruh Unit Test PASSED.
 | [`Perencanaan_ShakilaCake.md`](docs/Perencanaan_ShakilaCake.md) | Latar belakang masalah, profil pengguna, dan ide solusi |
 | [`Kebutuhan_Sistem.md`](docs/Kebutuhan_Sistem.md) | Rincian kendala operasional, fitur inti, dan kriteria keberhasilan |
 | [`Panduan_Teknis_Firebase.md`](docs/Panduan_Teknis_Firebase.md) | Spesifikasi teknis integrasi Firebase dan struktur HTML/CSS/JS |
-| [`HowToRun.md`](HowToRun.md) | Persiapan Firebase dan petunjuk menjalankan aplikasi |
-| [`checklist_mvp.md`](checklist_mvp.md) | Checklist fitur dan status pengujian MVP |
+| [`HowToRun.md`](md/HowToRun.md) | Persiapan Firebase dan petunjuk menjalankan aplikasi |
+| [`checklist_mvp.md`](md/checklist_mvp.md) | Checklist fitur dan status pengujian MVP |
 
 ## Pengolahan Gambar Produk
 
