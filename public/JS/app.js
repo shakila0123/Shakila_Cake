@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('catalog-search')?.addEventListener('input', renderProducts);
+    document.getElementById('reset-catalog-filters')?.addEventListener('click', resetCatalogFilters);
     document.getElementById('order-form')?.addEventListener('submit', submitOrder);
     ['order-size', 'order-candles', 'order-text'].forEach((id) => {
         document.getElementById(id)?.addEventListener('input', updatePriceEstimate);
@@ -92,11 +93,15 @@ function showCatalogLoadError(error) {
     if (productList) {
         productList.textContent = 'Katalog belum dapat dimuat. Periksa koneksi internet dan konfigurasi Firebase, lalu muat ulang halaman.';
     }
+    document.getElementById('catalog-empty-message')?.classList.add('hidden');
+    document.getElementById('reset-catalog-filters')?.classList.add('hidden');
 }
 
 function renderProducts() {
     const productList = document.getElementById('product-list');
     if (!productList) return;
+    const emptyMessage = document.getElementById('catalog-empty-message');
+    const resetButton = document.getElementById('reset-catalog-filters');
     const visibleProducts = filterCatalog(products, {
         category: activeCategory,
         searchQuery: document.getElementById('catalog-search')?.value || ''
@@ -104,12 +109,19 @@ function renderProducts() {
     productList.replaceChildren();
 
     if (!visibleProducts.length) {
-        productList.textContent = products.length
-            ? 'Produk tidak ditemukan pada kategori atau pencarian ini.'
-            : 'Belum ada produk yang tersedia.';
+        const hasAvailableProducts = filterCatalog(products).length > 0;
+        if (emptyMessage) {
+            emptyMessage.textContent = hasAvailableProducts
+                ? 'Produk tidak ditemukan. Coba kata kunci atau kategori lain.'
+                : 'Belum ada produk yang tersedia.';
+            emptyMessage.classList.remove('hidden');
+        }
+        resetButton?.classList.toggle('hidden', !hasAvailableProducts);
         return;
     }
 
+    emptyMessage?.classList.add('hidden');
+    resetButton?.classList.add('hidden');
     visibleProducts.forEach((product) => {
         const card = document.createElement('article');
         card.className = 'product-card';
@@ -139,6 +151,15 @@ function renderProducts() {
         card.append(image, name, description, price, button);
         productList.appendChild(card);
     });
+}
+
+function resetCatalogFilters() {
+    document.getElementById('catalog-search').value = '';
+    activeCategory = 'ALL';
+    document.querySelectorAll('.filter-btn').forEach((button) => {
+        button.classList.toggle('active', button.dataset.category === 'ALL');
+    });
+    renderProducts();
 }
 
 function openOrderModal(productId) {

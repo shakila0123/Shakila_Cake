@@ -291,6 +291,12 @@ main {
     margin-bottom: 16px;
 }
 
+.catalog-empty {
+    margin: 8px 0 12px;
+    color: #704b32;
+    text-align: center;
+}
+
 .modal select { width: 100%; }
 .modal label { text-align: left; }
 .product-card p { line-height: 1.5; }
