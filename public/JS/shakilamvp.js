@@ -32,7 +32,7 @@ export const CANDLE_PRICE = 5000; // Harga lilin angka per biji
 export const MAX_GREETING_LENGTH = 35;
 
 export function calculateOrderPrice({ basePrice, size = '16cm', candleCount = 0, greetingText = '' }) {
-  if (typeof basePrice !== 'number' || !Number.isFinite(basePrice) || basePrice <= 0) {
+  if (!Number.isSafeInteger(basePrice) || basePrice <= 0) {
     throw new Error('Harga dasar kue tidak valid');
   }
   if (!SIZE_MULTIPLIERS[size]) {
@@ -50,10 +50,14 @@ export function calculateOrderPrice({ basePrice, size = '16cm', candleCount = 0,
 
   const cakePrice = Math.round(basePrice * SIZE_MULTIPLIERS[size]);
   const candleTotal = candleCount * CANDLE_PRICE;
+  const totalPrice = cakePrice + candleTotal;
+  if (!Number.isSafeInteger(cakePrice) || !Number.isSafeInteger(totalPrice)) {
+    throw new Error('Total harga pesanan melebihi batas yang didukung');
+  }
   return {
     cakePrice,
     candleTotal,
-    totalPrice: cakePrice + candleTotal
+    totalPrice
   };
 }
 
@@ -145,8 +149,8 @@ export function validateProductData({ name, price, category }) {
   if (typeof name !== 'string' || name.trim().length < 3) {
     errors.push('Nama produk minimal 3 karakter');
   }
-  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
-    errors.push('Harga produk harus angka positif lebih dari 0');
+  if (!Number.isSafeInteger(price) || price <= 0) {
+    errors.push('Harga produk harus bilangan bulat positif');
   }
   const validCategories = ['Kue Ulang Tahun', 'Bolu Gulung', 'Brownies', 'Pie Buah', 'Pie buah', 'Bolu'];
   if (!validCategories.includes(category)) {

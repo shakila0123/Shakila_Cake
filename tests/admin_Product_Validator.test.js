@@ -18,7 +18,17 @@ describe('MVP 5: Validasi Input Produk & Unggah Berkas Admin (Mama)', () => {
       category: 'Bolu'
     });
     expect(result.isValid).toBe(false);
-    expect(result.errors).toContain('Harga produk harus angka positif lebih dari 0');
+    expect(result.errors).toContain('Harga produk harus bilangan bulat positif');
+  });
+
+  test('Harus menolak harga produk berupa pecahan rupiah', () => {
+    const result = validateProductData({
+      name: 'Kue Bolu',
+      price: 99.5,
+      category: 'Bolu'
+    });
+    expect(result.isValid).toBe(false);
+    expect(result.errors).toContain('Harga produk harus bilangan bulat positif');
   });
 
   test('Harus menolak unggahan berkas gambar dengan ukuran lebih dari 5 MB', () => {

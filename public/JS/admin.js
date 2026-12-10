@@ -288,7 +288,7 @@ function loadOrders() {
             const date = new Date(order.pickupAt);
             schedule.textContent = `Pengambilan: ${Number.isNaN(date.getTime()) ? 'Jadwal tidak valid' : date.toLocaleString('id-ID')}`;
             const details = document.createElement('p');
-            details.textContent = `Rasa: ${order.flavor || '-'} | Ukuran: ${order.size || '-'} | Lilin: ${order.candleCount ?? 0}`;
+            details.textContent = `Rasa: ${order.flavor || '-'} | Ukuran: ${getOrderSizeLabel(order.size)} | Lilin: ${order.candleCount ?? 0}`;
             const greeting = document.createElement('p');
             greeting.textContent = `Ucapan: ${order.greetingText || '-'}`;
             const total = document.createElement('p');
@@ -392,6 +392,22 @@ function getCreatedAtTimestamp(createdAt) {
 
 function getOrderStatusLabel(status) {
     return orderStatusLabels[status] || status.replace(/_/g, ' ');
+}
+
+function getOrderSizeLabel(size) {
+    const labels = {
+        '16cm': '16 cm (standar)',
+        '20cm': '20 cm (+35%)',
+        '24cm': '24 cm (+75%)',
+        'brownies-20x10': '20x10 cm (standar)',
+        'brownies-20x20': '20x20 cm (+100%)',
+        'bolu-gulung-24cm': 'Panjang 24 cm (standar)',
+        'pie-buah-box-10': 'Box isi 10 (standar)',
+        'pie-buah-box-20': 'Box isi 20 (+100%)',
+        'bolu-20cm': 'Diameter 20 cm (standar)',
+        standard: 'Ukuran standar'
+    };
+    return labels[size] || size || '-';
 }
 
 function editProduct(productId, product) {

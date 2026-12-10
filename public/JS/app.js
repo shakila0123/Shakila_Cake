@@ -303,7 +303,7 @@ async function submitOrder(event) {
             productName: product.name,
             category: product.category || '',
             flavor,
-            size: sizeLabel,
+            size,
             greetingText,
             candleCount,
             pickupAt: pickupDate.toISOString(),

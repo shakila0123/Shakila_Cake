@@ -42,6 +42,14 @@ describe('MVP 2: Kalkulasi Harga Kustomisasi Kue', () => {
     expect(() => calculateOrderPrice({ basePrice: -10000 })).toThrow('Harga dasar kue tidak valid');
     expect(() => calculateOrderPrice({ basePrice: 'gratis' })).toThrow('Harga dasar kue tidak valid');
     expect(() => calculateOrderPrice({ basePrice: Number.NaN })).toThrow('Harga dasar kue tidak valid');
+    expect(() => calculateOrderPrice({ basePrice: 100.5 })).toThrow('Harga dasar kue tidak valid');
+  });
+
+  test('Harus menolak hasil kalkulasi harga yang melampaui integer aman', () => {
+    expect(() => calculateOrderPrice({
+      basePrice: Number.MAX_SAFE_INTEGER,
+      size: 'brownies-20x20'
+    })).toThrow('Total harga pesanan melebihi batas yang didukung');
   });
 
   test('Harus menolak jumlah lilin yang bukan bilangan bulat atau melebihi batas', () => {
