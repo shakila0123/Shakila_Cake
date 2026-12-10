@@ -145,7 +145,7 @@ Gambar produk diproses langsung di browser menggunakan Canvas HTML5, dikompresi 
 
 ## Bagian yang Akan Ditambahkan Setelah Aplikasi Jadi
 
-* [ ] Tautan (Link) web yang sudah di-hosting (Live URL)
+* [x] Tautan (Link) web yang sudah di-hosting (Live URL): [https://shakilacake-public.vercel.app/](https://shakilacake-public.vercel.app/)
 * [ ] Tangkapan layar (Screenshot) antarmuka aplikasi versi akhir
 * [ ] Panduan singkat penggunaan dasbor admin untuk Mama
 * [ ] Struktur data produk di Firebase
