@@ -45,7 +45,11 @@ export function isCancelledOrderStatus(status) {
     && ['cancel', 'dibatalkan'].includes(status.trim().toLocaleLowerCase('id-ID'));
 }
 
-export function getOrderCreatedAtTimestamp(createdAt) {
+export function getOrderCreatedAtTimestamp(createdAt, fallbackTimestamp = Number.NaN) {
+  if (createdAt === null || typeof createdAt === 'undefined') {
+    return Number.isFinite(fallbackTimestamp) ? fallbackTimestamp : Number.NaN;
+  }
+  if (typeof createdAt === 'number') return Number.isFinite(createdAt) ? createdAt : Number.NaN;
   if (typeof createdAt === 'string') return Date.parse(createdAt);
   if (createdAt instanceof Date) return createdAt.getTime();
   if (createdAt && typeof createdAt.toMillis === 'function') return createdAt.toMillis();

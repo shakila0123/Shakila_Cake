@@ -55,6 +55,7 @@ const orderStatusLabels = {
 const orderAutoCancelIntervalMs = 1000;
 const autoCancelInProgress = new Set();
 const paymentCountdowns = new Map();
+const missingCreatedAtFallbacks = new Map();
 let stopOrdersListener;
 let stopProductsListener;
 let orderAutoCancelTimer;
@@ -287,6 +288,11 @@ function loadOrders() {
         latestOrders = snapshot.docs
             .map((item) => ({ id: item.id, ...item.data() }))
             .sort((first, second) => new Date(first.pickupAt).getTime() - new Date(second.pickupAt).getTime());
+        const currentOrderIds = new Set(latestOrders.map((order) => order.id));
+        missingCreatedAtFallbacks.forEach((createdAt, orderId) => {
+            if (!currentOrderIds.has(orderId)) missingCreatedAtFallbacks.delete(orderId);
+        });
+        latestOrders.forEach(getOrderCreatedAt);
         renderProductFilterOptions();
         void cancelExpiredUnpaidOrders(latestOrders);
         renderOrderTable();
@@ -363,8 +369,9 @@ function renderOrderTable() {
             countdown.className = 'order-payment-countdown';
             countdown.setAttribute('role', 'timer');
             countdown.setAttribute('aria-label', 'Sisa waktu pembayaran');
-            if (Number.isFinite(getOrderCreatedAtTimestamp(order.createdAt))) {
-                paymentCountdowns.set(order.id, { element: countdown, createdAt: order.createdAt });
+            const createdAt = getOrderCreatedAt(order);
+            if (Number.isFinite(createdAt)) {
+                paymentCountdowns.set(order.id, { element: countdown, createdAt });
             } else {
                 countdown.textContent = 'Waktu tidak tersedia';
             }
@@ -434,6 +441,18 @@ function refreshPaymentCountdowns(now = Date.now()) {
     });
 }
 
+function getOrderCreatedAt(order) {
+    if (order.createdAt === null || typeof order.createdAt === 'undefined') {
+        if (!missingCreatedAtFallbacks.has(order.id)) {
+            missingCreatedAtFallbacks.set(order.id, Date.now());
+        }
+        return missingCreatedAtFallbacks.get(order.id);
+    }
+
+    missingCreatedAtFallbacks.delete(order.id);
+    return getOrderCreatedAtTimestamp(order.createdAt);
+}
+
 async function deleteCancelledOrder(orderId, customerName, feedback, button) {
     if (!window.confirm(`Hapus pesanan ${customerName || 'ini'} yang dibatalkan?`)) return;
 
@@ -482,7 +501,7 @@ async function cancelExpiredUnpaidOrders(orders) {
     const now = Date.now();
     const expiredOrders = orders.filter((order) => {
         if (order.status !== 'menunggu_pembayaran') return false;
-        return isPaymentExpired(order.createdAt, now);
+        return isPaymentExpired(getOrderCreatedAt(order), now);
     });
 
     await Promise.all(expiredOrders.map(async (order) => {
@@ -497,7 +516,7 @@ async function cancelExpiredUnpaidOrders(orders) {
 
                 const currentOrder = orderSnapshot.data();
                 if (currentOrder.status !== 'menunggu_pembayaran') return;
-                if (!isPaymentExpired(currentOrder.createdAt, Date.now())) return;
+                if (!isPaymentExpired(getOrderCreatedAt({ ...currentOrder, id: order.id }), Date.now())) return;
 
                 transaction.update(orderRef, { status: 'cancel' });
             });

@@ -26,10 +26,19 @@ describe('Masa tunggu pembayaran', () => {
     expect(isPaymentExpired(new Date(createdAt), createdAt + PAYMENT_TIMEOUT_MS - 1)).toBe(false);
     expect(isPaymentExpired(new Date(createdAt), createdAt + PAYMENT_TIMEOUT_MS)).toBe(true);
     expect(isPaymentExpired('waktu tidak valid', createdAt + PAYMENT_TIMEOUT_MS)).toBe(false);
+    expect(isPaymentExpired(null, createdAt + PAYMENT_TIMEOUT_MS)).toBe(false);
+
+    const localFallback = getOrderCreatedAtTimestamp(null, createdAt);
+    expect(isPaymentExpired(localFallback, createdAt + PAYMENT_TIMEOUT_MS - 1)).toBe(false);
+    expect(isPaymentExpired(localFallback, createdAt + PAYMENT_TIMEOUT_MS)).toBe(true);
   });
 
   test('membaca waktu ISO dan Firestore Timestamp tanpa mengubah titik awal', () => {
     expect(getOrderCreatedAtTimestamp(new Date(createdAt).toISOString())).toBe(createdAt);
     expect(getOrderCreatedAtTimestamp({ toMillis: () => createdAt })).toBe(createdAt);
+    expect(getOrderCreatedAtTimestamp(null, createdAt)).toBe(createdAt);
+    expect(getOrderCreatedAtTimestamp(undefined, createdAt)).toBe(createdAt);
+    expect(getOrderCreatedAtTimestamp(null)).toBeNaN();
+    expect(getOrderCreatedAtTimestamp(createdAt)).toBe(createdAt);
   });
 });
