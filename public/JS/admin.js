@@ -12,6 +12,9 @@ import {
     updateDoc
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import {
+    formatPaymentCountdown,
+    getOrderCreatedAtTimestamp,
+    isPaymentExpired,
     validateImageUpload,
     validateProductData
 } from './shakilamvp.js';
@@ -45,9 +48,9 @@ const orderStatusLabels = {
     menunggu_konfirmasi: 'Menunggu Konfirmasi',
     selesai: 'Selesai'
 };
-const unpaidOrderTimeoutMs = 24 * 60 * 60 * 1000;
-const orderAutoCancelIntervalMs = 60 * 1000;
+const orderAutoCancelIntervalMs = 1000;
 const autoCancelInProgress = new Set();
+const paymentCountdowns = new Map();
 let stopOrdersListener;
 let stopProductsListener;
 let orderAutoCancelTimer;
@@ -269,6 +272,7 @@ function loadOrders() {
     if (stopOrdersListener) stopOrdersListener();
     if (orderAutoCancelTimer) clearInterval(orderAutoCancelTimer);
     latestOrders = [];
+    paymentCountdowns.clear();
     renderOrderMessage('Memuat rekap pesanan...');
     stopOrdersListener = onSnapshot(collection(db, 'orders'), (snapshot) => {
         latestOrders = snapshot.docs
@@ -276,6 +280,7 @@ function loadOrders() {
             .sort((first, second) => new Date(first.pickupAt).getTime() - new Date(second.pickupAt).getTime());
         void cancelExpiredUnpaidOrders(latestOrders);
         orderList.replaceChildren();
+        paymentCountdowns.clear();
         if (!latestOrders.length) {
             renderOrderMessage('Belum ada pesanan tercatat');
             return;
@@ -304,6 +309,18 @@ function loadOrders() {
             status.className = `order-status-badge order-status-badge--${getOrderStatusClass(currentStatus)}`;
             status.textContent = getOrderStatusLabel(currentStatus);
             statusCell.appendChild(status);
+            if (currentStatus === 'menunggu_pembayaran') {
+                const countdown = document.createElement('span');
+                countdown.className = 'order-payment-countdown';
+                countdown.setAttribute('role', 'timer');
+                countdown.setAttribute('aria-label', 'Sisa waktu pembayaran');
+                if (Number.isFinite(getOrderCreatedAtTimestamp(order.createdAt))) {
+                    paymentCountdowns.set(order.id, { element: countdown, createdAt: order.createdAt });
+                } else {
+                    countdown.textContent = 'Waktu tidak tersedia';
+                }
+                statusCell.appendChild(countdown);
+            }
             row.appendChild(statusCell);
 
             const actionCell = document.createElement('td');
@@ -348,13 +365,21 @@ function loadOrders() {
             row.appendChild(actionCell);
             orderList.appendChild(row);
         });
+        refreshPaymentCountdowns();
     }, (error) => {
         console.error('Gagal memuat rekap pesanan:', error);
         renderOrderMessage('Rekap gagal dimuat. Periksa koneksi dan aturan Firestore.');
     });
     orderAutoCancelTimer = window.setInterval(() => {
+        refreshPaymentCountdowns();
         void cancelExpiredUnpaidOrders(latestOrders);
     }, orderAutoCancelIntervalMs);
+}
+
+function refreshPaymentCountdowns(now = Date.now()) {
+    paymentCountdowns.forEach(({ element, createdAt }) => {
+        element.textContent = formatPaymentCountdown(createdAt, now);
+    });
 }
 
 function appendOrderCell(row, text, className = '') {
@@ -378,8 +403,7 @@ async function cancelExpiredUnpaidOrders(orders) {
     const now = Date.now();
     const expiredOrders = orders.filter((order) => {
         if (order.status !== 'menunggu_pembayaran') return false;
-        const createdAt = getCreatedAtTimestamp(order.createdAt);
-        return Number.isFinite(createdAt) && now - createdAt >= unpaidOrderTimeoutMs;
+        return isPaymentExpired(order.createdAt, now);
     });
 
     await Promise.all(expiredOrders.map(async (order) => {
@@ -394,8 +418,7 @@ async function cancelExpiredUnpaidOrders(orders) {
 
                 const currentOrder = orderSnapshot.data();
                 if (currentOrder.status !== 'menunggu_pembayaran') return;
-                const createdAt = getCreatedAtTimestamp(currentOrder.createdAt);
-                if (!Number.isFinite(createdAt) || Date.now() - createdAt < unpaidOrderTimeoutMs) return;
+                if (!isPaymentExpired(currentOrder.createdAt, Date.now())) return;
 
                 transaction.update(orderRef, { status: 'cancel' });
             });
@@ -405,13 +428,6 @@ async function cancelExpiredUnpaidOrders(orders) {
             autoCancelInProgress.delete(order.id);
         }
     }));
-}
-
-function getCreatedAtTimestamp(createdAt) {
-    if (typeof createdAt === 'string') return Date.parse(createdAt);
-    if (createdAt instanceof Date) return createdAt.getTime();
-    if (createdAt && typeof createdAt.toMillis === 'function') return createdAt.toMillis();
-    return Number.NaN;
 }
 
 function getOrderStatusLabel(status) {

@@ -30,6 +30,31 @@ export const SIZE_MULTIPLIERS = {
 
 export const CANDLE_PRICE = 5000; // Harga lilin angka per biji
 export const MAX_GREETING_LENGTH = 35;
+export const PAYMENT_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
+export function getOrderCreatedAtTimestamp(createdAt) {
+  if (typeof createdAt === 'string') return Date.parse(createdAt);
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (createdAt && typeof createdAt.toMillis === 'function') return createdAt.toMillis();
+  return Number.NaN;
+}
+
+export function isPaymentExpired(createdAt, now = Date.now()) {
+  const createdAtMs = getOrderCreatedAtTimestamp(createdAt);
+  return Number.isFinite(createdAtMs)
+    && Number.isFinite(now)
+    && now >= createdAtMs + PAYMENT_TIMEOUT_MS;
+}
+
+export function formatPaymentCountdown(createdAt, now = Date.now()) {
+  const createdAtMs = getOrderCreatedAtTimestamp(createdAt);
+  if (!Number.isFinite(createdAtMs) || !Number.isFinite(now)) return '--:--';
+
+  const remainingSeconds = Math.ceil(Math.max(0, createdAtMs + PAYMENT_TIMEOUT_MS - now) / 1000);
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
 
 export function calculateOrderPrice({ basePrice, size = '16cm', candleCount = 0, greetingText = '' }) {
   if (!Number.isSafeInteger(basePrice) || basePrice <= 0) {

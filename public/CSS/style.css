@@ -376,6 +376,16 @@ main {
 .order-status-badge--cancel { background: #fbe5e2; color: #9c3025; }
 .order-status-badge--unknown { background: #eee9e5; color: #5d5149; }
 
+.order-payment-countdown {
+    display: block;
+    margin-top: 6px;
+    color: #704b32;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 .order-table select {
     min-width: 160px;
     padding: 7px 9px;
