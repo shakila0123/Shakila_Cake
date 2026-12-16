@@ -30,7 +30,7 @@ export const SIZE_MULTIPLIERS = {
 
 export const CANDLE_PRICE = 5000; // Harga lilin angka per biji
 export const MAX_GREETING_LENGTH = 35;
-export const PAYMENT_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+export const PAYMENT_TIMEOUT_MS = 30 * 60 * 1000;
 
 export function filterOrdersByProduct(orders, productName = '') {
   if (!Array.isArray(orders)) return [];
@@ -45,29 +45,43 @@ export function isCancelledOrderStatus(status) {
     && ['cancel', 'dibatalkan'].includes(status.trim().toLocaleLowerCase('id-ID'));
 }
 
-export function getOrderCreatedAtTimestamp(createdAt, fallbackTimestamp = Number.NaN) {
-  if (createdAt === null || typeof createdAt === 'undefined') {
-    return Number.isFinite(fallbackTimestamp) ? fallbackTimestamp : Number.NaN;
-  }
-  if (typeof createdAt === 'number') return Number.isFinite(createdAt) ? createdAt : Number.NaN;
-  if (typeof createdAt === 'string') return Date.parse(createdAt);
-  if (createdAt instanceof Date) return createdAt.getTime();
-  if (createdAt && typeof createdAt.toMillis === 'function') return createdAt.toMillis();
+export function isPaymentWaitingStatus(status) {
+  return typeof status === 'string'
+    && status.trim().toLocaleLowerCase('id-ID').replace(/\s+/g, '_') === 'menunggu_pembayaran';
+}
+
+export function getTimestampMillis(timestamp) {
+  if (timestamp === null || typeof timestamp === 'undefined') return Number.NaN;
+  if (typeof timestamp === 'number') return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+  if (typeof timestamp === 'string') return Date.parse(timestamp);
+  if (timestamp instanceof Date) return timestamp.getTime();
+  if (timestamp && typeof timestamp.toMillis === 'function') return timestamp.toMillis();
   return Number.NaN;
 }
 
-export function isPaymentExpired(createdAt, now = Date.now()) {
-  const createdAtMs = getOrderCreatedAtTimestamp(createdAt);
-  return Number.isFinite(createdAtMs)
-    && Number.isFinite(now)
-    && now >= createdAtMs + PAYMENT_TIMEOUT_MS;
+export function getPaymentDeadline(order, fallbackStartedAt = Number.NaN) {
+  const deadline = getTimestampMillis(order?.paymentDeadline);
+  if (Number.isFinite(deadline)) return deadline;
+
+  const startedAt = getTimestampMillis(order?.paymentWaitingStartedAt);
+  if (Number.isFinite(startedAt)) return startedAt + PAYMENT_TIMEOUT_MS;
+
+  const fallback = getTimestampMillis(fallbackStartedAt);
+  return Number.isFinite(fallback) ? fallback + PAYMENT_TIMEOUT_MS : Number.NaN;
 }
 
-export function formatPaymentCountdown(createdAt, now = Date.now()) {
-  const createdAtMs = getOrderCreatedAtTimestamp(createdAt);
-  if (!Number.isFinite(createdAtMs) || !Number.isFinite(now)) return '--:--';
+export function isPaymentDeadlineExpired(paymentDeadline, now = Date.now()) {
+  const deadline = getTimestampMillis(paymentDeadline);
+  return Number.isFinite(deadline)
+    && Number.isFinite(now)
+    && now >= deadline;
+}
 
-  const remainingSeconds = Math.ceil(Math.max(0, createdAtMs + PAYMENT_TIMEOUT_MS - now) / 1000);
+export function formatPaymentCountdown(paymentDeadline, now = Date.now()) {
+  const deadline = getTimestampMillis(paymentDeadline);
+  if (!Number.isFinite(deadline) || !Number.isFinite(now)) return '--:--';
+
+  const remainingSeconds = Math.ceil(Math.max(0, deadline - now) / 1000);
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;

@@ -14,9 +14,12 @@ import {
 import {
     filterOrdersByProduct,
     formatPaymentCountdown,
-    getOrderCreatedAtTimestamp,
+    getPaymentDeadline,
+    getTimestampMillis,
     isCancelledOrderStatus,
-    isPaymentExpired,
+    isPaymentDeadlineExpired,
+    isPaymentWaitingStatus,
+    PAYMENT_TIMEOUT_MS,
     validateImageUpload,
     validateProductData
 } from './shakilamvp.js';
@@ -38,10 +41,10 @@ const accessError = document.getElementById('admin-access-error');
 const submitButton = productForm.querySelector('button[type="submit"]');
 const fallbackProductImageUrl = 'https://placehold.co/600x400?text=Shakila+Cake';
 const orderStatusOptions = [
-    { value: 'acc', label: 'ACC' },
-    { value: 'menunggu_pembayaran', label: 'Menunggu Pembayaran' },
-    { value: 'diproses', label: 'Diproses' },
-    { value: 'cancel', label: 'Cancel' }
+    { value: 'ACC', label: 'ACC' },
+    { value: 'Menunggu Pembayaran', label: 'Menunggu Pembayaran' },
+    { value: 'Diproses', label: 'Diproses' },
+    { value: 'Cancel', label: 'Cancel' }
 ];
 const orderStatusLabels = {
     acc: 'ACC',
@@ -55,7 +58,7 @@ const orderStatusLabels = {
 const orderAutoCancelIntervalMs = 1000;
 const autoCancelInProgress = new Set();
 const paymentCountdowns = new Map();
-const missingCreatedAtFallbacks = new Map();
+const missingPaymentDeadlineFallbacks = new Map();
 let stopOrdersListener;
 let stopProductsListener;
 let orderAutoCancelTimer;
@@ -288,11 +291,20 @@ function loadOrders() {
         latestOrders = snapshot.docs
             .map((item) => ({ id: item.id, ...item.data() }))
             .sort((first, second) => new Date(first.pickupAt).getTime() - new Date(second.pickupAt).getTime());
-        const currentOrderIds = new Set(latestOrders.map((order) => order.id));
-        missingCreatedAtFallbacks.forEach((createdAt, orderId) => {
-            if (!currentOrderIds.has(orderId)) missingCreatedAtFallbacks.delete(orderId);
+        const waitingOrderIds = new Set(
+            latestOrders
+                .filter((order) => isPaymentWaitingStatus(order.status))
+                .map((order) => order.id)
+        );
+        missingPaymentDeadlineFallbacks.forEach((startedAt, orderId) => {
+            if (!waitingOrderIds.has(orderId)) missingPaymentDeadlineFallbacks.delete(orderId);
         });
-        latestOrders.forEach(getOrderCreatedAt);
+        latestOrders.forEach((order) => {
+            if (isPaymentWaitingStatus(order.status)) {
+                getOrderPaymentDeadline(order);
+                void ensurePaymentDeadline(order);
+            }
+        });
         renderProductFilterOptions();
         void cancelExpiredUnpaidOrders(latestOrders);
         renderOrderTable();
@@ -364,14 +376,14 @@ function renderOrderTable() {
         status.className = `order-status-badge order-status-badge--${getOrderStatusClass(currentStatus)}`;
         status.textContent = getOrderStatusLabel(currentStatus);
         statusCell.appendChild(status);
-        if (currentStatus === 'menunggu_pembayaran') {
+        if (isPaymentWaitingStatus(currentStatus)) {
             const countdown = document.createElement('span');
             countdown.className = 'order-payment-countdown';
             countdown.setAttribute('role', 'timer');
             countdown.setAttribute('aria-label', 'Sisa waktu pembayaran');
-            const createdAt = getOrderCreatedAt(order);
-            if (Number.isFinite(createdAt)) {
-                paymentCountdowns.set(order.id, { element: countdown, createdAt });
+            const paymentDeadline = getOrderPaymentDeadline(order);
+            if (Number.isFinite(paymentDeadline)) {
+                paymentCountdowns.set(order.id, { element: countdown, paymentDeadline });
             } else {
                 countdown.textContent = 'Waktu tidak tersedia';
             }
@@ -383,7 +395,8 @@ function renderOrderTable() {
         const statusSelect = document.createElement('select');
         statusSelect.setAttribute('aria-label', `Ubah status pesanan ${order.customerName || 'pelanggan'}`);
 
-        if (!orderStatusOptions.some((option) => option.value === currentStatus)) {
+        const selectedStatus = getOrderStatusValue(currentStatus);
+        if (!orderStatusOptions.some((option) => option.value === selectedStatus)) {
             const currentOption = document.createElement('option');
             currentOption.value = currentStatus;
             currentOption.textContent = `${getOrderStatusLabel(currentStatus)} (status saat ini)`;
@@ -395,7 +408,7 @@ function renderOrderTable() {
             option.textContent = label;
             statusSelect.appendChild(option);
         });
-        statusSelect.value = currentStatus;
+        statusSelect.value = selectedStatus;
         const statusFeedback = document.createElement('p');
         statusFeedback.className = 'form-error';
         statusFeedback.setAttribute('role', 'status');
@@ -406,11 +419,18 @@ function renderOrderTable() {
             statusSelect.disabled = true;
             statusFeedback.textContent = 'Menyimpan perubahan status...';
             try {
-                await updateDoc(doc(db, 'orders', order.id), { status: nextStatus });
+                const updates = { status: nextStatus };
+                missingPaymentDeadlineFallbacks.delete(order.id);
+                if (isPaymentWaitingStatus(nextStatus)) {
+                    const paymentWaitingStartedAt = Date.now();
+                    updates.paymentWaitingStartedAt = paymentWaitingStartedAt;
+                    updates.paymentDeadline = paymentWaitingStartedAt + PAYMENT_TIMEOUT_MS;
+                }
+                await updateDoc(doc(db, 'orders', order.id), updates);
                 statusFeedback.textContent = 'Status berhasil diperbarui.';
             } catch (error) {
                 console.error(`Gagal mengubah status pesanan ${order.id}:`, error);
-                statusSelect.value = currentStatus;
+                statusSelect.value = selectedStatus;
                 statusFeedback.textContent = 'Status gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.';
                 window.alert('Status pesanan gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.');
             } finally {
@@ -436,21 +456,61 @@ function renderOrderTable() {
 }
 
 function refreshPaymentCountdowns(now = Date.now()) {
-    paymentCountdowns.forEach(({ element, createdAt }) => {
-        element.textContent = formatPaymentCountdown(createdAt, now);
+    paymentCountdowns.forEach(({ element, paymentDeadline }) => {
+        element.textContent = formatPaymentCountdown(paymentDeadline, now);
     });
 }
 
-function getOrderCreatedAt(order) {
-    if (order.createdAt === null || typeof order.createdAt === 'undefined') {
-        if (!missingCreatedAtFallbacks.has(order.id)) {
-            missingCreatedAtFallbacks.set(order.id, Date.now());
-        }
-        return missingCreatedAtFallbacks.get(order.id);
+function getOrderPaymentDeadline(order) {
+    const storedDeadline = getTimestampMillis(order.paymentDeadline);
+    if (Number.isFinite(storedDeadline)) {
+        missingPaymentDeadlineFallbacks.delete(order.id);
+        return storedDeadline;
     }
 
-    missingCreatedAtFallbacks.delete(order.id);
-    return getOrderCreatedAtTimestamp(order.createdAt);
+    const waitingStartedAt = getTimestampMillis(order.paymentWaitingStartedAt);
+    if (Number.isFinite(waitingStartedAt)) {
+        missingPaymentDeadlineFallbacks.delete(order.id);
+        return getPaymentDeadline(order);
+    }
+
+    if (isPaymentWaitingStatus(order.status)) {
+        if (!missingPaymentDeadlineFallbacks.has(order.id)) {
+            missingPaymentDeadlineFallbacks.set(order.id, Date.now());
+        }
+        return getPaymentDeadline(order, missingPaymentDeadlineFallbacks.get(order.id));
+    }
+
+    return Number.NaN;
+}
+
+async function ensurePaymentDeadline(order) {
+    if (Number.isFinite(getTimestampMillis(order.paymentDeadline))) return;
+    const fallbackDeadline = getOrderPaymentDeadline(order);
+    if (!Number.isFinite(fallbackDeadline)) return;
+
+    try {
+        await runTransaction(db, async (transaction) => {
+            const orderRef = doc(db, 'orders', order.id);
+            const orderSnapshot = await transaction.get(orderRef);
+            if (!orderSnapshot.exists()) return;
+
+            const currentOrder = orderSnapshot.data();
+            if (!isPaymentWaitingStatus(currentOrder.status)) return;
+            if (Number.isFinite(getTimestampMillis(currentOrder.paymentDeadline))) return;
+
+            const storedStart = getTimestampMillis(currentOrder.paymentWaitingStartedAt);
+            const paymentWaitingStartedAt = Number.isFinite(storedStart)
+                ? storedStart
+                : fallbackDeadline - PAYMENT_TIMEOUT_MS;
+            transaction.update(orderRef, {
+                paymentWaitingStartedAt,
+                paymentDeadline: paymentWaitingStartedAt + PAYMENT_TIMEOUT_MS
+            });
+        });
+    } catch (error) {
+        console.error(`Gagal menyimpan tenggat pembayaran pesanan ${order.id}:`, error);
+    }
 }
 
 async function deleteCancelledOrder(orderId, customerName, feedback, button) {
@@ -500,8 +560,8 @@ function renderOrderMessage(message) {
 async function cancelExpiredUnpaidOrders(orders) {
     const now = Date.now();
     const expiredOrders = orders.filter((order) => {
-        if (order.status !== 'menunggu_pembayaran') return false;
-        return isPaymentExpired(getOrderCreatedAt(order), now);
+        if (!isPaymentWaitingStatus(order.status)) return false;
+        return isPaymentDeadlineExpired(getOrderPaymentDeadline(order), now);
     });
 
     await Promise.all(expiredOrders.map(async (order) => {
@@ -515,10 +575,11 @@ async function cancelExpiredUnpaidOrders(orders) {
                 if (!orderSnapshot.exists()) return;
 
                 const currentOrder = orderSnapshot.data();
-                if (currentOrder.status !== 'menunggu_pembayaran') return;
-                if (!isPaymentExpired(getOrderCreatedAt({ ...currentOrder, id: order.id }), Date.now())) return;
+                if (!isPaymentWaitingStatus(currentOrder.status)) return;
+                const paymentDeadline = getOrderPaymentDeadline({ ...currentOrder, id: order.id });
+                if (!isPaymentDeadlineExpired(paymentDeadline, Date.now())) return;
 
-                transaction.update(orderRef, { status: 'cancel' });
+                transaction.update(orderRef, { status: 'Cancel' });
             });
         } catch (error) {
             console.error(`Gagal membatalkan otomatis pesanan ${order.id}:`, error);
@@ -529,13 +590,24 @@ async function cancelExpiredUnpaidOrders(orders) {
 }
 
 function getOrderStatusLabel(status) {
-    return orderStatusLabels[status] || status.replace(/_/g, ' ');
+    const normalizedStatus = normalizeOrderStatus(status);
+    return orderStatusLabels[normalizedStatus] || status.replace(/_/g, ' ');
+}
+
+function normalizeOrderStatus(status) {
+    return typeof status === 'string'
+        ? status.trim().toLocaleLowerCase('id-ID').replace(/[\s-]+/g, '_')
+        : '';
+}
+
+function getOrderStatusValue(status) {
+    const normalizedStatus = normalizeOrderStatus(status);
+    const matchingOption = orderStatusOptions.find((option) => normalizeOrderStatus(option.value) === normalizedStatus);
+    return matchingOption ? matchingOption.value : status;
 }
 
 function getOrderStatusClass(status) {
-    const normalizedStatus = typeof status === 'string'
-        ? status.trim().toLocaleLowerCase('id-ID')
-        : '';
+    const normalizedStatus = normalizeOrderStatus(status);
     return ['acc', 'menunggu_pembayaran', 'diproses', 'cancel', 'dibatalkan', 'menunggu_konfirmasi', 'selesai'].includes(normalizedStatus)
         ? normalizedStatus
         : 'unknown';

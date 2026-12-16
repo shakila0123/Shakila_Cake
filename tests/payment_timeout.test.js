@@ -1,44 +1,59 @@
 import {
   formatPaymentCountdown,
-  getOrderCreatedAtTimestamp,
-  isPaymentExpired,
+  getPaymentDeadline,
+  getTimestampMillis,
+  isPaymentDeadlineExpired,
+  isPaymentWaitingStatus,
   PAYMENT_TIMEOUT_MS
 } from '../src/shakilamvp.js';
 
 describe('Masa tunggu pembayaran', () => {
   const createdAt = Date.parse('2026-12-16T10:00:00.000Z');
+  const paymentWaitingStartedAt = createdAt + 5 * 60 * 60 * 1000;
 
-  test('memulai hitung mundur 24 jam dari waktu pembuatan pesanan', () => {
-    expect(PAYMENT_TIMEOUT_MS).toBe(24 * 60 * 60 * 1000);
-    expect(formatPaymentCountdown(new Date(createdAt), createdAt)).toBe('1440:00');
-    expect(formatPaymentCountdown(new Date(createdAt), createdAt + 22 * 60 * 60 * 1000 + 59 * 60 * 1000 + 59 * 1000))
-      .toBe('60:01');
+  test('memulai batas 30 menit dari saat status Menunggu Pembayaran dipilih', () => {
+    const deadline = getPaymentDeadline({
+      createdAt,
+      paymentWaitingStartedAt
+    });
+
+    expect(PAYMENT_TIMEOUT_MS).toBe(30 * 60 * 1000);
+    expect(deadline).toBe(paymentWaitingStartedAt + PAYMENT_TIMEOUT_MS);
+    expect(formatPaymentCountdown(deadline, paymentWaitingStartedAt)).toBe('30:00');
+    expect(formatPaymentCountdown(deadline, paymentWaitingStartedAt + 29 * 60 * 1000 + 31 * 1000))
+      .toBe('00:29');
   });
 
-  test('menghasilkan MM:SS yang akurat dan tidak mengulang saat waktu acuan bergerak', () => {
-    const refreshedAt = createdAt + 30 * 60 * 1000;
-    expect(formatPaymentCountdown(new Date(createdAt), refreshedAt)).toBe('1410:00');
-    expect(formatPaymentCountdown(new Date(createdAt), refreshedAt + 1000)).toBe('1409:59');
-    expect(formatPaymentCountdown('waktu tidak valid', refreshedAt)).toBe('--:--');
+  test('menggunakan paymentDeadline tersimpan dan fallback lokal saat belum ada deadline', () => {
+    const localNow = paymentWaitingStartedAt + 1000;
+    expect(getPaymentDeadline({ paymentDeadline: localNow + PAYMENT_TIMEOUT_MS }, createdAt))
+      .toBe(localNow + PAYMENT_TIMEOUT_MS);
+    expect(getPaymentDeadline({}, localNow)).toBe(localNow + PAYMENT_TIMEOUT_MS);
+    expect(getPaymentDeadline({
+      status: 'Menunggu Pembayaran',
+      createdAt: createdAt - 10 * 60 * 60 * 1000
+    }, localNow)).toBe(localNow + PAYMENT_TIMEOUT_MS);
+    expect(getPaymentDeadline({}, Number.NaN)).toBeNaN();
   });
 
-  test('tidak kedaluwarsa sebelum 24 jam dan kedaluwarsa tepat pada batasnya', () => {
-    expect(isPaymentExpired(new Date(createdAt), createdAt + PAYMENT_TIMEOUT_MS - 1)).toBe(false);
-    expect(isPaymentExpired(new Date(createdAt), createdAt + PAYMENT_TIMEOUT_MS)).toBe(true);
-    expect(isPaymentExpired('waktu tidak valid', createdAt + PAYMENT_TIMEOUT_MS)).toBe(false);
-    expect(isPaymentExpired(null, createdAt + PAYMENT_TIMEOUT_MS)).toBe(false);
-
-    const localFallback = getOrderCreatedAtTimestamp(null, createdAt);
-    expect(isPaymentExpired(localFallback, createdAt + PAYMENT_TIMEOUT_MS - 1)).toBe(false);
-    expect(isPaymentExpired(localFallback, createdAt + PAYMENT_TIMEOUT_MS)).toBe(true);
+  test('tidak kedaluwarsa sebelum deadline dan kedaluwarsa tepat pada waktunya', () => {
+    const deadline = paymentWaitingStartedAt + PAYMENT_TIMEOUT_MS;
+    expect(isPaymentDeadlineExpired(deadline, deadline - 1)).toBe(false);
+    expect(isPaymentDeadlineExpired(deadline, deadline)).toBe(true);
+    expect(isPaymentDeadlineExpired(null, deadline)).toBe(false);
+    expect(formatPaymentCountdown('waktu tidak valid', paymentWaitingStartedAt)).toBe('--:--');
   });
 
-  test('membaca waktu ISO dan Firestore Timestamp tanpa mengubah titik awal', () => {
-    expect(getOrderCreatedAtTimestamp(new Date(createdAt).toISOString())).toBe(createdAt);
-    expect(getOrderCreatedAtTimestamp({ toMillis: () => createdAt })).toBe(createdAt);
-    expect(getOrderCreatedAtTimestamp(null, createdAt)).toBe(createdAt);
-    expect(getOrderCreatedAtTimestamp(undefined, createdAt)).toBe(createdAt);
-    expect(getOrderCreatedAtTimestamp(null)).toBeNaN();
-    expect(getOrderCreatedAtTimestamp(createdAt)).toBe(createdAt);
+  test('mengenali status baru dan lama tanpa membedakan kapitalisasi/spasi', () => {
+    expect(isPaymentWaitingStatus('Menunggu Pembayaran')).toBe(true);
+    expect(isPaymentWaitingStatus('menunggu_pembayaran')).toBe(true);
+    expect(isPaymentWaitingStatus('diproses')).toBe(false);
+  });
+
+  test('membaca timestamp milidetik, ISO, Date, dan Firestore Timestamp', () => {
+    expect(getTimestampMillis(paymentWaitingStartedAt)).toBe(paymentWaitingStartedAt);
+    expect(getTimestampMillis(new Date(paymentWaitingStartedAt).toISOString())).toBe(paymentWaitingStartedAt);
+    expect(getTimestampMillis(new Date(paymentWaitingStartedAt))).toBe(paymentWaitingStartedAt);
+    expect(getTimestampMillis({ toMillis: () => paymentWaitingStartedAt })).toBe(paymentWaitingStartedAt);
   });
 });
