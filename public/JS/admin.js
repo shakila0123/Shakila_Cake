@@ -12,8 +12,10 @@ import {
     updateDoc
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 import {
+    filterOrdersByProduct,
     formatPaymentCountdown,
     getOrderCreatedAtTimestamp,
+    isCancelledOrderStatus,
     isPaymentExpired,
     validateImageUpload,
     validateProductData
@@ -30,6 +32,7 @@ const uploadStatus = document.getElementById('upload-status');
 const productError = document.getElementById('product-error');
 const productList = document.getElementById('admin-product-list');
 const orderList = document.getElementById('admin-order-list');
+const orderProductFilter = document.getElementById('filterProdukRekap');
 const cancelEditButton = document.getElementById('cancel-product-edit');
 const accessError = document.getElementById('admin-access-error');
 const submitButton = productForm.querySelector('button[type="submit"]');
@@ -45,6 +48,7 @@ const orderStatusLabels = {
     menunggu_pembayaran: 'Menunggu Pembayaran',
     diproses: 'Diproses',
     cancel: 'Cancel',
+    dibatalkan: 'Dibatalkan',
     menunggu_konfirmasi: 'Menunggu Konfirmasi',
     selesai: 'Selesai'
 };
@@ -55,6 +59,9 @@ let stopOrdersListener;
 let stopProductsListener;
 let orderAutoCancelTimer;
 let latestOrders = [];
+let latestProducts = [];
+
+orderProductFilter.addEventListener('change', renderOrderTable);
 
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -222,6 +229,8 @@ function loadAdminProducts() {
             id: productSnapshot.id,
             ...productSnapshot.data()
         }));
+        latestProducts = products;
+        renderProductFilterOptions();
 
         productList.replaceChildren();
         if (!products.length) {
@@ -278,94 +287,9 @@ function loadOrders() {
         latestOrders = snapshot.docs
             .map((item) => ({ id: item.id, ...item.data() }))
             .sort((first, second) => new Date(first.pickupAt).getTime() - new Date(second.pickupAt).getTime());
+        renderProductFilterOptions();
         void cancelExpiredUnpaidOrders(latestOrders);
-        orderList.replaceChildren();
-        paymentCountdowns.clear();
-        if (!latestOrders.length) {
-            renderOrderMessage('Belum ada pesanan tercatat');
-            return;
-        }
-        latestOrders.forEach((order, index) => {
-            const row = document.createElement('tr');
-            appendOrderCell(row, String(index + 1), 'order-number');
-            appendOrderCell(row, order.customerName || 'Pelanggan');
-            appendOrderCell(row, order.productName || 'Produk');
-
-            const date = new Date(order.pickupAt);
-            appendOrderCell(row, Number.isNaN(date.getTime()) ? 'Jadwal tidak valid' : date.toLocaleString('id-ID'));
-            appendOrderCell(row, [
-                `Rasa: ${order.flavor || '-'}`,
-                `Ukuran: ${getOrderSizeLabel(order.size)}`,
-                `Lilin: ${order.candleCount ?? 0}`,
-                `Ucapan: ${order.greetingText || '-'}`
-            ].join('\n'), 'order-details');
-            appendOrderCell(row, `Rp ${Number(order.totalPrice || 0).toLocaleString('id-ID')}`, 'order-total');
-
-            const currentStatus = typeof order.status === 'string' && order.status
-                ? order.status
-                : 'menunggu_konfirmasi';
-            const statusCell = document.createElement('td');
-            const status = document.createElement('span');
-            status.className = `order-status-badge order-status-badge--${getOrderStatusClass(currentStatus)}`;
-            status.textContent = getOrderStatusLabel(currentStatus);
-            statusCell.appendChild(status);
-            if (currentStatus === 'menunggu_pembayaran') {
-                const countdown = document.createElement('span');
-                countdown.className = 'order-payment-countdown';
-                countdown.setAttribute('role', 'timer');
-                countdown.setAttribute('aria-label', 'Sisa waktu pembayaran');
-                if (Number.isFinite(getOrderCreatedAtTimestamp(order.createdAt))) {
-                    paymentCountdowns.set(order.id, { element: countdown, createdAt: order.createdAt });
-                } else {
-                    countdown.textContent = 'Waktu tidak tersedia';
-                }
-                statusCell.appendChild(countdown);
-            }
-            row.appendChild(statusCell);
-
-            const actionCell = document.createElement('td');
-            const statusSelect = document.createElement('select');
-            statusSelect.setAttribute('aria-label', `Ubah status pesanan ${order.customerName || 'pelanggan'}`);
-
-            if (!orderStatusOptions.some((option) => option.value === currentStatus)) {
-                const currentOption = document.createElement('option');
-                currentOption.value = currentStatus;
-                currentOption.textContent = `${getOrderStatusLabel(currentStatus)} (status saat ini)`;
-                statusSelect.appendChild(currentOption);
-            }
-            orderStatusOptions.forEach(({ value, label }) => {
-                const option = document.createElement('option');
-                option.value = value;
-                option.textContent = label;
-                statusSelect.appendChild(option);
-            });
-            statusSelect.value = currentStatus;
-            const statusFeedback = document.createElement('p');
-            statusFeedback.className = 'form-error';
-            statusFeedback.setAttribute('role', 'status');
-            statusFeedback.setAttribute('aria-live', 'polite');
-            actionCell.append(statusSelect, statusFeedback);
-            statusSelect.addEventListener('change', async () => {
-                const nextStatus = statusSelect.value;
-                statusSelect.disabled = true;
-                statusFeedback.textContent = 'Menyimpan perubahan status...';
-                try {
-                    await updateDoc(doc(db, 'orders', order.id), { status: nextStatus });
-                    statusFeedback.textContent = 'Status berhasil diperbarui.';
-                } catch (error) {
-                    console.error(`Gagal mengubah status pesanan ${order.id}:`, error);
-                    statusSelect.value = currentStatus;
-                    statusFeedback.textContent = 'Status gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.';
-                    window.alert('Status pesanan gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.');
-                } finally {
-                    statusSelect.disabled = false;
-                }
-            });
-
-            row.appendChild(actionCell);
-            orderList.appendChild(row);
-        });
-        refreshPaymentCountdowns();
+        renderOrderTable();
     }, (error) => {
         console.error('Gagal memuat rekap pesanan:', error);
         renderOrderMessage('Rekap gagal dimuat. Periksa koneksi dan aturan Firestore.');
@@ -376,10 +300,165 @@ function loadOrders() {
     }, orderAutoCancelIntervalMs);
 }
 
+function renderProductFilterOptions() {
+    const selectedProduct = orderProductFilter.value;
+    const productNames = new Set(
+        [...latestProducts, ...latestOrders]
+            .map((item) => {
+                if (typeof item.name === 'string') return item.name.trim();
+                return typeof item.productName === 'string' ? item.productName.trim() : '';
+            })
+            .filter(Boolean)
+    );
+    const options = [new Option('Semua Produk', '')];
+    [...productNames]
+        .sort((first, second) => first.localeCompare(second, 'id'))
+        .forEach((name) => options.push(new Option(name, name)));
+
+    orderProductFilter.replaceChildren(...options);
+    orderProductFilter.value = productNames.has(selectedProduct) ? selectedProduct : '';
+}
+
+function renderOrderTable() {
+    orderList.replaceChildren();
+    paymentCountdowns.clear();
+    if (!latestOrders.length) {
+        renderOrderMessage('Belum ada pesanan tercatat');
+        return;
+    }
+
+    const selectedProduct = orderProductFilter.value;
+    const visibleOrders = filterOrdersByProduct(latestOrders, selectedProduct);
+    if (!visibleOrders.length) {
+        renderOrderMessage('Tidak ada pesanan untuk produk ini.');
+        return;
+    }
+
+    visibleOrders.forEach((order, index) => {
+        const row = document.createElement('tr');
+        appendOrderCell(row, String(index + 1), 'order-number');
+        appendOrderCell(row, order.customerName || 'Pelanggan');
+        appendOrderCell(row, order.productName || 'Produk');
+
+        const date = new Date(order.pickupAt);
+        appendOrderCell(row, Number.isNaN(date.getTime()) ? 'Jadwal tidak valid' : date.toLocaleString('id-ID'));
+        appendOrderCell(row, [
+            `Rasa: ${order.flavor || '-'}`,
+            `Ukuran: ${getOrderSizeLabel(order.size)}`,
+            `Lilin: ${order.candleCount ?? 0}`,
+            `Ucapan: ${order.greetingText || '-'}`
+        ].join('\n'), 'order-details');
+        appendOrderCell(row, `Rp ${Number(order.totalPrice || 0).toLocaleString('id-ID')}`, 'order-total');
+
+        const currentStatus = typeof order.status === 'string' && order.status
+            ? order.status
+            : 'menunggu_konfirmasi';
+        const statusCell = document.createElement('td');
+        const status = document.createElement('span');
+        status.className = `order-status-badge order-status-badge--${getOrderStatusClass(currentStatus)}`;
+        status.textContent = getOrderStatusLabel(currentStatus);
+        statusCell.appendChild(status);
+        if (currentStatus === 'menunggu_pembayaran') {
+            const countdown = document.createElement('span');
+            countdown.className = 'order-payment-countdown';
+            countdown.setAttribute('role', 'timer');
+            countdown.setAttribute('aria-label', 'Sisa waktu pembayaran');
+            if (Number.isFinite(getOrderCreatedAtTimestamp(order.createdAt))) {
+                paymentCountdowns.set(order.id, { element: countdown, createdAt: order.createdAt });
+            } else {
+                countdown.textContent = 'Waktu tidak tersedia';
+            }
+            statusCell.appendChild(countdown);
+        }
+        row.appendChild(statusCell);
+
+        const actionCell = document.createElement('td');
+        const statusSelect = document.createElement('select');
+        statusSelect.setAttribute('aria-label', `Ubah status pesanan ${order.customerName || 'pelanggan'}`);
+
+        if (!orderStatusOptions.some((option) => option.value === currentStatus)) {
+            const currentOption = document.createElement('option');
+            currentOption.value = currentStatus;
+            currentOption.textContent = `${getOrderStatusLabel(currentStatus)} (status saat ini)`;
+            statusSelect.appendChild(currentOption);
+        }
+        orderStatusOptions.forEach(({ value, label }) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            statusSelect.appendChild(option);
+        });
+        statusSelect.value = currentStatus;
+        const statusFeedback = document.createElement('p');
+        statusFeedback.className = 'form-error';
+        statusFeedback.setAttribute('role', 'status');
+        statusFeedback.setAttribute('aria-live', 'polite');
+        actionCell.append(statusSelect, statusFeedback);
+        statusSelect.addEventListener('change', async () => {
+            const nextStatus = statusSelect.value;
+            statusSelect.disabled = true;
+            statusFeedback.textContent = 'Menyimpan perubahan status...';
+            try {
+                await updateDoc(doc(db, 'orders', order.id), { status: nextStatus });
+                statusFeedback.textContent = 'Status berhasil diperbarui.';
+            } catch (error) {
+                console.error(`Gagal mengubah status pesanan ${order.id}:`, error);
+                statusSelect.value = currentStatus;
+                statusFeedback.textContent = 'Status gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.';
+                window.alert('Status pesanan gagal disimpan. Periksa koneksi dan aturan Firestore, lalu coba lagi.');
+            } finally {
+                statusSelect.disabled = false;
+            }
+        });
+
+        if (isCancelledOrderStatus(currentStatus)) {
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'btn-order-delete';
+            deleteButton.textContent = 'Hapus';
+            deleteButton.addEventListener('click', () => {
+                void deleteCancelledOrder(order.id, order.customerName, statusFeedback, deleteButton);
+            });
+            actionCell.appendChild(deleteButton);
+        }
+
+        row.appendChild(actionCell);
+        orderList.appendChild(row);
+    });
+    refreshPaymentCountdowns();
+}
+
 function refreshPaymentCountdowns(now = Date.now()) {
     paymentCountdowns.forEach(({ element, createdAt }) => {
         element.textContent = formatPaymentCountdown(createdAt, now);
     });
+}
+
+async function deleteCancelledOrder(orderId, customerName, feedback, button) {
+    if (!window.confirm(`Hapus pesanan ${customerName || 'ini'} yang dibatalkan?`)) return;
+
+    button.disabled = true;
+    feedback.textContent = 'Menghapus pesanan...';
+    try {
+        let orderFound = false;
+        await runTransaction(db, async (transaction) => {
+            const orderRef = doc(db, 'orders', orderId);
+            const orderSnapshot = await transaction.get(orderRef);
+            if (!orderSnapshot.exists()) return;
+            orderFound = true;
+            if (!isCancelledOrderStatus(orderSnapshot.data().status)) {
+                throw new Error('Pesanan tidak lagi berstatus Cancel dan tidak dihapus.');
+            }
+            transaction.delete(orderRef);
+        });
+        if (!orderFound) throw new Error('Pesanan tidak ditemukan.');
+    } catch (error) {
+        console.error(`Gagal menghapus pesanan ${orderId}:`, error);
+        feedback.textContent = error.message || 'Pesanan gagal dihapus. Periksa koneksi dan aturan Firestore.';
+        window.alert(feedback.textContent);
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function appendOrderCell(row, text, className = '') {
@@ -435,8 +514,11 @@ function getOrderStatusLabel(status) {
 }
 
 function getOrderStatusClass(status) {
-    return ['acc', 'menunggu_pembayaran', 'diproses', 'cancel', 'menunggu_konfirmasi', 'selesai'].includes(status)
-        ? status
+    const normalizedStatus = typeof status === 'string'
+        ? status.trim().toLocaleLowerCase('id-ID')
+        : '';
+    return ['acc', 'menunggu_pembayaran', 'diproses', 'cancel', 'dibatalkan', 'menunggu_konfirmasi', 'selesai'].includes(normalizedStatus)
+        ? normalizedStatus
         : 'unknown';
 }
 

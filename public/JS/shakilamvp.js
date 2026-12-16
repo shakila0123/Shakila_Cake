@@ -32,6 +32,19 @@ export const CANDLE_PRICE = 5000; // Harga lilin angka per biji
 export const MAX_GREETING_LENGTH = 35;
 export const PAYMENT_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
+export function filterOrdersByProduct(orders, productName = '') {
+  if (!Array.isArray(orders)) return [];
+  return productName
+    ? orders.filter((order) => typeof order?.productName === 'string'
+      && order.productName.trim() === productName.trim())
+    : [...orders];
+}
+
+export function isCancelledOrderStatus(status) {
+  return typeof status === 'string'
+    && ['cancel', 'dibatalkan'].includes(status.trim().toLocaleLowerCase('id-ID'));
+}
+
 export function getOrderCreatedAtTimestamp(createdAt) {
   if (typeof createdAt === 'string') return Date.parse(createdAt);
   if (createdAt instanceof Date) return createdAt.getTime();

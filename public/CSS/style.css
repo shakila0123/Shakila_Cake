@@ -359,6 +359,17 @@ main {
 .order-total { color: #704b32; font-weight: 700; white-space: nowrap; }
 .order-table-message td { padding: 24px; color: #704b32; text-align: center; }
 
+.order-filter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    color: #704b32;
+}
+
+.order-filter label { font-weight: 600; }
+.order-filter select { min-width: 220px; border-color: #d7bda8; background: #ffffff; }
+
 .order-status-badge {
     display: inline-block;
     padding: 5px 10px;
@@ -373,7 +384,8 @@ main {
 .order-status-badge--diproses { background: #fff0cf; color: #805500; }
 .order-status-badge--menunggu_pembayaran,
 .order-status-badge--menunggu_konfirmasi { background: #e6effb; color: #315b8a; }
-.order-status-badge--cancel { background: #fbe5e2; color: #9c3025; }
+.order-status-badge--cancel,
+.order-status-badge--dibatalkan { background: #fbe5e2; color: #9c3025; }
 .order-status-badge--unknown { background: #eee9e5; color: #5d5149; }
 
 .order-payment-countdown {
@@ -398,6 +410,28 @@ main {
     font-size: 0.78rem;
 }
 
+.btn-order-delete {
+    display: block;
+    margin-top: 8px;
+    padding: 7px 12px;
+    border: 1px solid #d98a82;
+    border-radius: 5px;
+    background: #f5d6d2;
+    color: #87392f;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-order-delete:hover:not(:disabled) {
+    border-color: #c96b61;
+    background: #edc0bb;
+}
+
+.btn-order-delete:disabled { cursor: wait; opacity: 0.7; }
+
 #add-product-form {
     display: flex;
     flex-direction: column;
@@ -409,6 +443,8 @@ main {
 @media (max-width: 600px) {
     main { padding: 14px; }
     .filters { gap: 8px; }
+    .order-filter { align-items: flex-start; flex-direction: column; }
+    .order-filter select { width: 100%; }
     .product-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
     .product-card { padding: 10px; }
     .product-card img { height: 150px; }
