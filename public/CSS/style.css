@@ -312,18 +312,82 @@ main {
 }
 .btn-secondary { background: #6c757d; }
 .btn-danger { background: #c0392b; }
-.order-list {
-    display: grid;
-    gap: 12px;
+.order-table-container {
+    width: 100%;
     margin-top: 16px;
-}
-.order-card {
-    padding: 16px;
-    background: white;
-    border-radius: 8px;
+    overflow-x: auto;
+    border: 1px solid #e6d3c3;
+    border-radius: 10px;
+    background: #ffffff;
     box-shadow: 0 2px 6px rgba(0,0,0,0.06);
 }
-.order-card p { margin-top: 6px; overflow-wrap: anywhere; }
+
+.order-table {
+    width: 100%;
+    min-width: 1050px;
+    border-collapse: collapse;
+    color: #46372e;
+    font-size: 0.92rem;
+}
+
+.order-table th,
+.order-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #eee3da;
+    text-align: left;
+    vertical-align: top;
+}
+
+.order-table th {
+    background: #f5ebe2;
+    color: #704b32;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.order-table tbody tr {
+    transition: background-color 0.16s ease;
+}
+
+.order-table tbody tr:hover {
+    background: #fffaf5;
+}
+
+.order-table tbody tr:last-child td { border-bottom: 0; }
+.order-number { text-align: center !important; }
+.order-details { min-width: 210px; white-space: pre-line; overflow-wrap: anywhere; }
+.order-total { color: #704b32; font-weight: 700; white-space: nowrap; }
+.order-table-message td { padding: 24px; color: #704b32; text-align: center; }
+
+.order-status-badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.order-status-badge--acc,
+.order-status-badge--selesai { background: #e4f3e8; color: #28643a; }
+.order-status-badge--diproses { background: #fff0cf; color: #805500; }
+.order-status-badge--menunggu_pembayaran,
+.order-status-badge--menunggu_konfirmasi { background: #e6effb; color: #315b8a; }
+.order-status-badge--cancel { background: #fbe5e2; color: #9c3025; }
+.order-status-badge--unknown { background: #eee9e5; color: #5d5149; }
+
+.order-table select {
+    min-width: 160px;
+    padding: 7px 9px;
+    border-color: #d7bda8;
+    background: #ffffff;
+}
+
+.order-table .form-error {
+    margin-top: 5px;
+    font-size: 0.78rem;
+}
+
 #add-product-form {
     display: flex;
     flex-direction: column;

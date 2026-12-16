@@ -49,10 +49,30 @@
 
             <h2 style="margin-top:30px;">Rekap Pesanan</h2>
             <p>Pesanan yang dicatat saat checkout, diurutkan berdasarkan jadwal pengambilan.</p>
-            <div id="admin-order-list" class="order-list" aria-live="polite"></div>
+            <div class="order-table-container" aria-live="polite">
+                <table class="order-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">No</th>
+                            <th scope="col">Pemesan</th>
+                            <th scope="col">Produk</th>
+                            <th scope="col">Jadwal Pengambilan</th>
+                            <th scope="col">Detail Pesanan</th>
+                            <th scope="col">Total Estimasi</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Aksi / Ubah Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-order-list">
+                        <tr>
+                            <td colspan="8">Memuat rekap pesanan...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </section>
     </main>
 <!-- <script type="module" src="JS/admin.js"></script> -->
-<script type="module" src="JS/admin.js?v=2"></script>
+<script type="module" src="JS/admin.js?v=3"></script>
 </body>
 </html>

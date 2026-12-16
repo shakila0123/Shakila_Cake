@@ -42,7 +42,8 @@ const orderStatusLabels = {
     menunggu_pembayaran: 'Menunggu Pembayaran',
     diproses: 'Diproses',
     cancel: 'Cancel',
-    menunggu_konfirmasi: 'Menunggu Konfirmasi'
+    menunggu_konfirmasi: 'Menunggu Konfirmasi',
+    selesai: 'Selesai'
 };
 const unpaidOrderTimeoutMs = 24 * 60 * 60 * 1000;
 const orderAutoCancelIntervalMs = 60 * 1000;
@@ -268,7 +269,7 @@ function loadOrders() {
     if (stopOrdersListener) stopOrdersListener();
     if (orderAutoCancelTimer) clearInterval(orderAutoCancelTimer);
     latestOrders = [];
-    orderList.textContent = 'Memuat rekap pesanan...';
+    renderOrderMessage('Memuat rekap pesanan...');
     stopOrdersListener = onSnapshot(collection(db, 'orders'), (snapshot) => {
         latestOrders = snapshot.docs
             .map((item) => ({ id: item.id, ...item.data() }))
@@ -276,30 +277,36 @@ function loadOrders() {
         void cancelExpiredUnpaidOrders(latestOrders);
         orderList.replaceChildren();
         if (!latestOrders.length) {
-            orderList.textContent = 'Belum ada pesanan yang tercatat.';
+            renderOrderMessage('Belum ada pesanan tercatat');
             return;
         }
-        latestOrders.forEach((order) => {
-            const card = document.createElement('article');
-            card.className = 'order-card';
-            const heading = document.createElement('h3');
-            heading.textContent = `${order.customerName || 'Pelanggan'} - ${order.productName || 'Produk'}`;
-            const schedule = document.createElement('p');
+        latestOrders.forEach((order, index) => {
+            const row = document.createElement('tr');
+            appendOrderCell(row, String(index + 1), 'order-number');
+            appendOrderCell(row, order.customerName || 'Pelanggan');
+            appendOrderCell(row, order.productName || 'Produk');
+
             const date = new Date(order.pickupAt);
-            schedule.textContent = `Pengambilan: ${Number.isNaN(date.getTime()) ? 'Jadwal tidak valid' : date.toLocaleString('id-ID')}`;
-            const details = document.createElement('p');
-            details.textContent = `Rasa: ${order.flavor || '-'} | Ukuran: ${getOrderSizeLabel(order.size)} | Lilin: ${order.candleCount ?? 0}`;
-            const greeting = document.createElement('p');
-            greeting.textContent = `Ucapan: ${order.greetingText || '-'}`;
-            const total = document.createElement('p');
-            total.textContent = `Total estimasi: Rp ${Number(order.totalPrice || 0).toLocaleString('id-ID')}`;
+            appendOrderCell(row, Number.isNaN(date.getTime()) ? 'Jadwal tidak valid' : date.toLocaleString('id-ID'));
+            appendOrderCell(row, [
+                `Rasa: ${order.flavor || '-'}`,
+                `Ukuran: ${getOrderSizeLabel(order.size)}`,
+                `Lilin: ${order.candleCount ?? 0}`,
+                `Ucapan: ${order.greetingText || '-'}`
+            ].join('\n'), 'order-details');
+            appendOrderCell(row, `Rp ${Number(order.totalPrice || 0).toLocaleString('id-ID')}`, 'order-total');
+
             const currentStatus = typeof order.status === 'string' && order.status
                 ? order.status
                 : 'menunggu_konfirmasi';
-            const status = document.createElement('p');
-            status.textContent = `Status saat ini: ${getOrderStatusLabel(currentStatus)}`;
-            const statusLabel = document.createElement('label');
-            statusLabel.textContent = 'Ubah status: ';
+            const statusCell = document.createElement('td');
+            const status = document.createElement('span');
+            status.className = `order-status-badge order-status-badge--${getOrderStatusClass(currentStatus)}`;
+            status.textContent = getOrderStatusLabel(currentStatus);
+            statusCell.appendChild(status);
+            row.appendChild(statusCell);
+
+            const actionCell = document.createElement('td');
             const statusSelect = document.createElement('select');
             statusSelect.setAttribute('aria-label', `Ubah status pesanan ${order.customerName || 'pelanggan'}`);
 
@@ -320,7 +327,7 @@ function loadOrders() {
             statusFeedback.className = 'form-error';
             statusFeedback.setAttribute('role', 'status');
             statusFeedback.setAttribute('aria-live', 'polite');
-            statusLabel.appendChild(statusSelect);
+            actionCell.append(statusSelect, statusFeedback);
             statusSelect.addEventListener('change', async () => {
                 const nextStatus = statusSelect.value;
                 statusSelect.disabled = true;
@@ -338,16 +345,33 @@ function loadOrders() {
                 }
             });
 
-            card.append(heading, schedule, details, greeting, total, status, statusLabel, statusFeedback);
-            orderList.appendChild(card);
+            row.appendChild(actionCell);
+            orderList.appendChild(row);
         });
     }, (error) => {
         console.error('Gagal memuat rekap pesanan:', error);
-        orderList.textContent = 'Rekap gagal dimuat. Periksa koneksi dan aturan Firestore.';
+        renderOrderMessage('Rekap gagal dimuat. Periksa koneksi dan aturan Firestore.');
     });
     orderAutoCancelTimer = window.setInterval(() => {
         void cancelExpiredUnpaidOrders(latestOrders);
     }, orderAutoCancelIntervalMs);
+}
+
+function appendOrderCell(row, text, className = '') {
+    const cell = document.createElement('td');
+    cell.textContent = text;
+    if (className) cell.className = className;
+    row.appendChild(cell);
+}
+
+function renderOrderMessage(message) {
+    const row = document.createElement('tr');
+    row.className = 'order-table-message';
+    const cell = document.createElement('td');
+    cell.colSpan = 8;
+    cell.textContent = message;
+    row.appendChild(cell);
+    orderList.replaceChildren(row);
 }
 
 async function cancelExpiredUnpaidOrders(orders) {
@@ -392,6 +416,12 @@ function getCreatedAtTimestamp(createdAt) {
 
 function getOrderStatusLabel(status) {
     return orderStatusLabels[status] || status.replace(/_/g, ' ');
+}
+
+function getOrderStatusClass(status) {
+    return ['acc', 'menunggu_pembayaran', 'diproses', 'cancel', 'menunggu_konfirmasi', 'selesai'].includes(status)
+        ? status
+        : 'unknown';
 }
 
 function getOrderSizeLabel(size) {
